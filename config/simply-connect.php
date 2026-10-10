@@ -10,6 +10,7 @@ return [
             'base_url' => env('SIMPLY_CONNECT_BASE_URL', 'https://api.simply-connect.ovh'),
             'api_key' => env('SIMPLY_CONNECT_API_KEY'),
             'default_endpoint' => env('SIMPLY_CONNECT_SMS_ENDPOINT_ID'),
+            'default_call_endpoint' => env('SIMPLY_CONNECT_CALL_ENDPOINT_ID'),
             'endpoints' => [
                 // 'customer-service' => env('SIMPLY_CONNECT_CUSTOMER_SERVICE_ENDPOINT_ID'),
             ],

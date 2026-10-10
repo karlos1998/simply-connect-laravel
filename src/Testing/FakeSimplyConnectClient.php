@@ -6,6 +6,7 @@ use DateTimeImmutable;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Assert;
 use SimplyConnect\Laravel\Contracts\SimplyConnectClient;
+use SimplyConnect\Laravel\Data\CallDetails;
 use SimplyConnect\Laravel\Data\CallQueueEndpoint;
 use SimplyConnect\Laravel\Data\CallQueueItem;
 use SimplyConnect\Laravel\Data\CallQueuePage;
@@ -18,6 +19,7 @@ use SimplyConnect\Laravel\Data\SmsEndpoint;
 use SimplyConnect\Laravel\Data\SmsReceipt;
 use SimplyConnect\Laravel\Enums\MessageStatus;
 use SimplyConnect\Laravel\Exceptions\NotFoundException;
+use SimplyConnect\Laravel\PendingCall;
 use SimplyConnect\Laravel\PendingSms;
 
 final class FakeSimplyConnectClient implements SimplyConnectClient
@@ -42,6 +44,9 @@ final class FakeSimplyConnectClient implements SimplyConnectClient
 
     /** @var list<OutgoingCall> */
     private array $queuedCallRequests = [];
+
+    /** @var array<string, CallDetails> */
+    private array $calls = [];
 
     public function sms(): PendingSms
     {
@@ -98,8 +103,8 @@ final class FakeSimplyConnectClient implements SimplyConnectClient
         $created = new CallQueueItem(
             id: (string) Str::uuid(),
             endpointId: $call->endpointId,
-            flowVersionId: $call->flowVersionId,
-            flowName: 'Fake flow',
+            flowVersionId: $call->flowVersionId ?? 'fake-script-flow',
+            flowName: $call->script === null ? 'Fake flow' : 'API: fake script',
             flowVersion: 1,
             destination: $call->destination,
             source: 'API',
@@ -117,6 +122,31 @@ final class FakeSimplyConnectClient implements SimplyConnectClient
         $this->queuedCalls[] = $created;
 
         return $created;
+    }
+
+    public function call(): PendingCall
+    {
+        return new PendingCall($this, static fn (?string $endpoint): string => $endpoint ?? 'fake-call-endpoint');
+    }
+
+    public function callDetails(string $callId): CallDetails
+    {
+        return $this->calls[$callId]
+            ?? throw new NotFoundException("Fake Simply Connect call [{$callId}] was not provided.", 404);
+    }
+
+    /** Provides call details, e.g. with a path, for code that checks how a call went. */
+    public function withCall(CallDetails $call): self
+    {
+        $this->calls[$call->id] = $call;
+
+        return $this;
+    }
+
+    /** @return list<OutgoingCall> */
+    public function queuedCalls(): array
+    {
+        return $this->queuedCallRequests;
     }
 
     /** @param list<SmsEndpoint> $endpoints */

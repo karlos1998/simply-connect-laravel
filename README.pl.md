@@ -238,6 +238,95 @@ $customer->notify(new OrderShipped($order->number));
 
 Laravel umieści je w kolejce, gdy implementuje `ShouldQueue`. Worker konfigurujesz tak samo jak dla innych powiadomień.
 
+## Połączenia telefoniczne (IVR)
+
+Simply Connect może zadzwonić do klienta z Twojej bramki i przeprowadzić krótką rozmowę głosową: wypowiada tekst,
+przyjmuje klawisz albo wypowiedzianą frazę i przechodzi między krokami. Dodaj numer dzwoniący do `.env`:
+
+```dotenv
+SIMPLY_CONNECT_CALL_ENDPOINT_ID=uuid-twojego-endpointu-glosowego
+```
+
+Klucz API potrzebuje `CALL_QUEUE_WRITE` do zlecania połączeń, `CALLS_READ` do odczytu przebiegu rozmowy i
+`CALL_QUEUE_READ` do listy kolejki. Odpowiedzi klawiszami wymagają numeru, który odbiera tony klawiatury.
+
+### Opis rozmowy metodami
+
+```php
+use SimplyConnect\Laravel\Calls\CallScript;
+use SimplyConnect\Laravel\Calls\CallStep;
+use SimplyConnect\Laravel\Facades\SimplyConnect;
+
+$script = CallScript::make('pl')
+    ->step('intro', fn (CallStep $step) => $step
+        ->say('Dzień dobry. Masz nieopłaconą fakturę na sto złotych. Naciśnij 1, aby potwierdzić, lub 2, aby usłyszeć jej numer.')
+        ->onKey('1', 'thanks', ['rozumiem', 'jasne'])
+        ->onKey('2', 'invoices', ['faktur', 'numer'])
+        ->waitSeconds(8))
+    ->step('invoices', fn (CallStep $step) => $step
+        ->say('Numer faktury to jeden przez osiem dwa tysiące dwadzieścia sześć. Naciśnij 2, aby powtórzyć, lub 1, aby potwierdzić.')
+        ->onKeyRepeat('2')
+        ->onKey('1', 'thanks'))
+    ->say('thanks', 'Dziękuję, do usłyszenia.');
+
+$entry = SimplyConnect::call()
+    ->to('+48500100200')
+    ->script($script)
+    ->at(now()->addDay()->setTime(10, 0))
+    ->withRequestId("invoice-{$invoice->id}-reminder")
+    ->queue();
+```
+
+- `say()` ustawia wypowiadany tekst. Liczby, kwoty i daty zapisuj tak, jak mają zostać przeczytane.
+- `onKey($klawisz, $krok, $frazy)` przechodzi dalej po wciśnięciu klawisza albo gdy rozpoznana mowa zawiera jeden z
+  fragmentów (wielkość liter, polskie znaki i interpunkcja są ignorowane). `onPhrase()` słucha tylko mowy,
+  `onKeyRepeat()` powtarza krok, a `onKeyHangUp()` kończy rozmowę.
+- Bez odpowiedzi lub po nieoczekiwanej odpowiedzi krok jest powtarzany (najwyżej `maxRepeats()`, domyślnie 2), a potem
+  połączenie się kończy. Zmienisz to metodami `onNoInputGoTo()`, `onNoInputHangUp()`, `onInvalidGoTo()` i podobnymi.
+- Krok bez odpowiedzi przechodzi dalej przez `then('nastepny-krok')` albo się rozłącza. Kroki idą tylko do przodu.
+- Simply Connect zamienia skrypt w zwykłe drzewko IVR, ukryte na liście drzewek i przypięte do tego połączenia.
+- `withRequestId()` zabezpiecza ponowienia: ten sam identyfikator i skrypt nigdy nie zlecą drugiego połączenia.
+
+Aby użyć drzewka zbudowanego w panelu, wywołaj `flow($publishedVersionId)`; listę zwraca
+`SimplyConnect::publishedCallFlows()`.
+
+### Powiadomienia
+
+Zwróć `CallMessage` z `toSimplyConnect()`, a ten sam kanał zleci połączenie zamiast SMS-a:
+
+```php
+use SimplyConnect\Laravel\Notifications\CallMessage;
+
+public function toSimplyConnect(object $notifiable): CallMessage
+{
+    return CallMessage::script($this->script())
+        ->at($this->invoice->due_at->addDay()->setTime(10, 0))
+        ->withRequestId("invoice-{$this->invoice->id}-reminder");
+}
+```
+
+Dostępne są też `CallMessage::flow($publishedVersionId)`, `to()`, `via()` i `interval()`.
+
+### Jak przebiegła rozmowa?
+
+Wpis w kolejce dostaje `callId`, gdy zaczyna się dzwonienie. Odczytaj kroki, do których doszedł rozmówca:
+
+```php
+$entry = SimplyConnect::callQueue(['search' => '+48500100200'])->items[0] ?? null;
+
+if ($entry?->callId !== null) {
+    $call = SimplyConnect::callDetails($entry->callId);
+
+    $call->wasAnswered();        // rozmówca odebrał
+    $call->reached('thanks');    // doszedł do kroku "thanks"
+    $call->answerAt('intro');    // '1', '2', rozpoznana mowa albo null
+    $call->steps();              // ['intro', 'invoices', 'thanks']
+}
+```
+
+Simply Connect nigdy nie dzwoni ponownie sam. O kolejnej próbie decyduje Twoja aplikacja, np. gdy `reached('thanks')`
+zwraca false.
+
 ## Dependency injection
 
 Fasada nie jest obowiązkowa. Wstrzyknij publiczny kontrakt do serwisu aplikacyjnego:

@@ -8,6 +8,7 @@ use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Str;
 use SimplyConnect\Laravel\Contracts\SimplyConnectClient;
+use SimplyConnect\Laravel\Data\CallDetails;
 use SimplyConnect\Laravel\Data\CallQueueEndpoint;
 use SimplyConnect\Laravel\Data\CallQueueItem;
 use SimplyConnect\Laravel\Data\CallQueuePage;
@@ -39,6 +40,23 @@ final class Connection implements SimplyConnectClient
     public function sms(): PendingSms
     {
         return new PendingSms($this);
+    }
+
+    public function call(): PendingCall
+    {
+        return new PendingCall($this, fn (?string $endpoint): string => $this->resolveCallEndpoint($endpoint));
+    }
+
+    public function callDetails(string $callId): CallDetails
+    {
+        $response = $this->get('/api/v1/external/calls/'.rawurlencode($callId));
+        $data = $response->json();
+
+        if (! is_array($data)) {
+            throw new ServerException('Simply Connect returned an invalid call response.', $response->status());
+        }
+
+        return CallDetails::fromArray($data);
     }
 
     public function sendSms(OutgoingSms $sms): SmsReceipt
@@ -217,6 +235,19 @@ final class Connection implements SimplyConnectClient
             ->connectTimeout($this->integerConfig('connect_timeout', 3));
     }
 
+    private function resolveCallEndpoint(?string $requested): string
+    {
+        $endpoint = $requested ?? $this->config['default_call_endpoint'] ?? null;
+
+        if (! is_string($endpoint) || $endpoint === '') {
+            throw new ConfigurationException(
+                'No calling endpoint is configured. Set SIMPLY_CONNECT_CALL_ENDPOINT_ID or call via().',
+            );
+        }
+
+        return $this->resolveAlias($endpoint);
+    }
+
     private function resolveEndpoint(?string $requested): string
     {
         $endpoint = $requested ?? $this->config['default_endpoint'] ?? null;
@@ -227,6 +258,11 @@ final class Connection implements SimplyConnectClient
             );
         }
 
+        return $this->resolveAlias($endpoint);
+    }
+
+    private function resolveAlias(string $endpoint): string
+    {
         $aliases = $this->config['endpoints'] ?? [];
 
         if (is_array($aliases) && array_key_exists($endpoint, $aliases)) {

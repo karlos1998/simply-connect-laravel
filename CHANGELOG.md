@@ -7,6 +7,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-10-11
+
+### Added
+
+- Fluent `CallScript` and `CallStep` builders for one-off IVR conversations with keypad and spoken answers.
+- `SimplyConnect::call()` for scripted or flow-based calls, with local scheduling and deterministic request IDs.
+- `CallMessage` for Laravel Notifications, so the Simply Connect channel can queue calls as well as SMS.
+- `SimplyConnect::callDetails()` with `reached()`, `answerAt()` and `steps()` to read how a call went.
+- `default_call_endpoint` configuration and call details in the package fake.
+
+### Changed
+
+- `OutgoingCall` accepts either a published flow version or a script.
+
 ## [0.2.0] - 2026-09-27
 
 ### Added

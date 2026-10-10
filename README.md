@@ -238,6 +238,95 @@ $customer->notify(new OrderShipped($order->number));
 
 Laravel queues the notification when it implements `ShouldQueue`. Configure and run your queue worker as usual.
 
+## Phone calls (IVR)
+
+Simply Connect can call a customer from your gateway and run a short voice conversation: it speaks text, accepts a
+keypad key or a spoken phrase, and moves between steps. Add the calling endpoint to `.env`:
+
+```dotenv
+SIMPLY_CONNECT_CALL_ENDPOINT_ID=your-voice-endpoint-uuid
+```
+
+The API key needs `CALL_QUEUE_WRITE` to queue calls, `CALLS_READ` to read how a call went and `CALL_QUEUE_READ` to
+list the queue. Keypad answers require an endpoint that can receive keypad tones.
+
+### Describe the conversation with methods
+
+```php
+use SimplyConnect\Laravel\Calls\CallScript;
+use SimplyConnect\Laravel\Calls\CallStep;
+use SimplyConnect\Laravel\Facades\SimplyConnect;
+
+$script = CallScript::make('pl')
+    ->step('intro', fn (CallStep $step) => $step
+        ->say('Dzień dobry. Masz nieopłaconą fakturę na sto złotych. Naciśnij 1, aby potwierdzić, lub 2, aby usłyszeć jej numer.')
+        ->onKey('1', 'thanks', ['rozumiem', 'jasne'])
+        ->onKey('2', 'invoices', ['faktur', 'numer'])
+        ->waitSeconds(8))
+    ->step('invoices', fn (CallStep $step) => $step
+        ->say('Numer faktury to jeden przez osiem dwa tysiące dwadzieścia sześć. Naciśnij 2, aby powtórzyć, lub 1, aby potwierdzić.')
+        ->onKeyRepeat('2')
+        ->onKey('1', 'thanks'))
+    ->say('thanks', 'Dziękuję, do usłyszenia.');
+
+$entry = SimplyConnect::call()
+    ->to('+48500100200')
+    ->script($script)
+    ->at(now()->addDay()->setTime(10, 0))
+    ->withRequestId("invoice-{$invoice->id}-reminder")
+    ->queue();
+```
+
+- `say()` sets the spoken text. Write numbers, amounts and dates the way they should be read aloud.
+- `onKey($key, $step, $phrases)` moves on after a key press or when the recognized speech contains one of the phrase
+  fragments (case, Polish diacritics and punctuation are ignored). `onPhrase()` listens for speech only.
+  `onKeyRepeat()` replays the step and `onKeyHangUp()` ends the call.
+- Without an answer or after an unexpected one the step is repeated (at most `maxRepeats()`, default 2), then the call
+  hangs up. Change it with `onNoInputGoTo()`, `onNoInputHangUp()`, `onInvalidGoTo()` and similar methods.
+- A step without answers continues with `then('next-step')` or hangs up. Steps can only move forward.
+- Simply Connect turns the script into an ordinary IVR flow that is hidden from the flow list and pinned to this call.
+- `withRequestId()` makes retries safe: the same identifier and script never queue a second call.
+
+To use a flow built in the panel instead, call `flow($publishedVersionId)`; `SimplyConnect::publishedCallFlows()` lists
+them.
+
+### Notifications
+
+Return a `CallMessage` from `toSimplyConnect()` and the same channel queues a call instead of an SMS:
+
+```php
+use SimplyConnect\Laravel\Notifications\CallMessage;
+
+public function toSimplyConnect(object $notifiable): CallMessage
+{
+    return CallMessage::script($this->script())
+        ->at($this->invoice->due_at->addDay()->setTime(10, 0))
+        ->withRequestId("invoice-{$this->invoice->id}-reminder");
+}
+```
+
+`CallMessage::flow($publishedVersionId)`, `to()`, `via()` and `interval()` are available too.
+
+### How did the call go?
+
+The queue entry receives a `callId` once dialing starts. Read the steps the callee reached:
+
+```php
+$entry = SimplyConnect::callQueue(['search' => '+48500100200'])->items[0] ?? null;
+
+if ($entry?->callId !== null) {
+    $call = SimplyConnect::callDetails($entry->callId);
+
+    $call->wasAnswered();        // the callee picked up
+    $call->reached('thanks');    // the callee got to the "thanks" step
+    $call->answerAt('intro');    // '1', '2', recognized speech or null
+    $call->steps();              // ['intro', 'invoices', 'thanks']
+}
+```
+
+Simply Connect never redials automatically. Decide in your application whether to call again, for example when
+`reached('thanks')` is false.
+
 ## Dependency injection
 
 The facade is optional. Inject the public contract into application services:

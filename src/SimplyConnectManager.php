@@ -6,6 +6,7 @@ use Illuminate\Config\Repository;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Http\Client\Factory;
 use SimplyConnect\Laravel\Contracts\SimplyConnectClient;
+use SimplyConnect\Laravel\Data\CallDetails;
 use SimplyConnect\Laravel\Data\CallQueueItem;
 use SimplyConnect\Laravel\Data\CallQueuePage;
 use SimplyConnect\Laravel\Data\MessageDetails;
@@ -76,6 +77,16 @@ final class SimplyConnectManager implements SimplyConnectClient
     public function queueCall(OutgoingCall $call): CallQueueItem
     {
         return $this->connection()->queueCall($call);
+    }
+
+    public function call(): PendingCall
+    {
+        return $this->connection()->call();
+    }
+
+    public function callDetails(string $callId): CallDetails
+    {
+        return $this->connection()->callDetails($callId);
     }
 
     public function fake(?string $connection = null): FakeSimplyConnectClient

@@ -17,6 +17,8 @@ abstract class TestCase extends Orchestra
     protected function defineEnvironment($app): void
     {
         $app['config']->set('app.key', 'base64:'.base64_encode(str_repeat('s', 32)));
+        // Newer Testbench skeletons default to the cookie session driver, which needs a live request.
+        $app['config']->set('session.driver', 'array');
         $app['config']->set('simply-connect.default', 'default');
         $app['config']->set('simply-connect.connections.default', [
             'base_url' => 'https://api.simply-connect.test',

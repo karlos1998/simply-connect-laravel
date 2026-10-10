@@ -4,6 +4,7 @@ namespace SimplyConnect\Laravel\Tests;
 
 use Illuminate\Notifications\Notification;
 use SimplyConnect\Laravel\Data\OutgoingSms;
+use SimplyConnect\Laravel\Data\SmsReceipt;
 use SimplyConnect\Laravel\Facades\SimplyConnect;
 use SimplyConnect\Laravel\Notifications\SmsMessage;
 
@@ -36,6 +37,7 @@ final class NotificationChannelTest extends TestCase
             fn (OutgoingSms $sms): bool => $sms->endpoint === 'support'
                 && $sms->idempotencyKey === 'verification-1842',
         );
+        self::assertInstanceOf(SmsReceipt::class, $receipt);
         self::assertSame('verification-1842', $receipt->idempotencyKey);
     }
 }
