@@ -6,6 +6,7 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use SimplyConnect\Laravel\Contracts\SimplyConnectClient;
 use SimplyConnect\Laravel\Data\CallDetails;
@@ -31,6 +32,8 @@ use SimplyConnect\Laravel\Exceptions\ValidationException;
 
 final class Connection implements SimplyConnectClient
 {
+    private bool $deprecationReported = false;
+
     /** @param array<string, mixed> $config */
     public function __construct(
         private readonly Factory $http,
@@ -49,7 +52,7 @@ final class Connection implements SimplyConnectClient
 
     public function callDetails(string $callId): CallDetails
     {
-        $response = $this->get('/api/v1/external/calls/'.rawurlencode($callId));
+        $response = $this->get('/api/external/v1/calls/'.rawurlencode($callId));
         $data = $response->json();
 
         if (! is_array($data)) {
@@ -66,7 +69,7 @@ final class Connection implements SimplyConnectClient
         try {
             $response = $this->request()
                 ->withHeader('Idempotency-Key', $idempotencyKey)
-                ->post('/api/v1/external/messages', [
+                ->post('/api/external/v1/messages', [
                     'endpointId' => $this->resolveEndpoint($sms->endpoint),
                     'to' => $sms->to,
                     'body' => $sms->text,
@@ -91,7 +94,7 @@ final class Connection implements SimplyConnectClient
 
     public function endpoints(): array
     {
-        $response = $this->get('/api/v1/external/endpoints');
+        $response = $this->get('/api/external/v1/endpoints');
         $data = $response->json();
 
         if (! is_array($data)) {
@@ -109,7 +112,7 @@ final class Connection implements SimplyConnectClient
 
     public function message(string $messageId): MessageDetails
     {
-        $response = $this->get('/api/v1/external/messages/'.rawurlencode($messageId));
+        $response = $this->get('/api/external/v1/messages/'.rawurlencode($messageId));
         $data = $response->json();
 
         if (! is_array($data)) {
@@ -121,7 +124,7 @@ final class Connection implements SimplyConnectClient
 
     public function messages(array $filters = []): MessagePage
     {
-        $response = $this->get('/api/v1/external/messages', $filters);
+        $response = $this->get('/api/external/v1/messages', $filters);
         $data = $response->json();
 
         if (! is_array($data)) {
@@ -134,7 +137,7 @@ final class Connection implements SimplyConnectClient
     public function callQueueEndpoints(): array
     {
         return $this->hydrateList(
-            $this->get('/api/v1/external/call-queue/endpoints'),
+            $this->get('/api/external/v1/call-queue/endpoints'),
             static fn (array $item): CallQueueEndpoint => CallQueueEndpoint::fromArray($item),
             'call queue endpoint',
         );
@@ -143,7 +146,7 @@ final class Connection implements SimplyConnectClient
     public function publishedCallFlows(): array
     {
         return $this->hydrateList(
-            $this->get('/api/v1/external/call-queue/flows'),
+            $this->get('/api/external/v1/call-queue/flows'),
             static fn (array $item): PublishedCallFlow => PublishedCallFlow::fromArray($item),
             'published call flow',
         );
@@ -151,7 +154,7 @@ final class Connection implements SimplyConnectClient
 
     public function callQueue(array $filters = []): CallQueuePage
     {
-        $response = $this->get('/api/v1/external/call-queue', $filters);
+        $response = $this->get('/api/external/v1/call-queue', $filters);
         $data = $response->json();
 
         if (! is_array($data)) {
@@ -164,7 +167,7 @@ final class Connection implements SimplyConnectClient
     public function queueCall(OutgoingCall $call): CallQueueItem
     {
         try {
-            $response = $this->request()->post('/api/v1/external/call-queue', $call->toArray());
+            $response = $this->request()->post('/api/external/v1/call-queue', $call->toArray());
         } catch (ConnectionException $exception) {
             throw new UnknownOutcomeException(
                 'The call queue request lost its response. Inspect the queue before retrying with the same request ID.',
@@ -280,6 +283,8 @@ final class Connection implements SimplyConnectClient
 
     private function throwForResponse(Response $response): void
     {
+        $this->warnIfDeprecated($response);
+
         if ($response->successful()) {
             return;
         }
@@ -310,6 +315,19 @@ final class Connection implements SimplyConnectClient
                 ? new ServerException($detail, $response->status(), $code, $correlationId, $problem)
                 : new SimplyConnectException($detail, $response->status(), $code, $correlationId, $problem),
         };
+    }
+
+    private function warnIfDeprecated(Response $response): void
+    {
+        if ($this->deprecationReported || ! preg_match('/^@-?\d+$/D', $response->header('Deprecation'))) {
+            return;
+        }
+
+        $this->deprecationReported = true;
+        $sunset = \DateTimeImmutable::createFromFormat('!D, d M Y H:i:s \G\M\T', $response->header('Sunset'), new \DateTimeZone('UTC'));
+        Log::warning('Simply Connect External API v1 is deprecated. Update the simply-connect/laravel package before the API is retired.', [
+            'sunset_at' => $sunset === false ? null : $sunset->format(DATE_ATOM),
+        ]);
     }
 
     private function retryAfter(Response $response): ?int

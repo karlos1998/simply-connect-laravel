@@ -86,7 +86,7 @@ final class PanelTest extends TestCase
     {
         $this->useLocalEnvironment();
         Http::fake([
-            '*/api/v1/external/messages' => Http::response([
+            '*/api/external/v1/messages' => Http::response([
                 'messageId' => '01994f44-755a-7d10-bb59-597ac6123d5f',
                 'dispatchId' => '01994f44-755a-7d10-bb59-597ac6123d60',
                 'commandId' => '01994f44-755a-7d10-bb59-597ac6123d61',
@@ -110,7 +110,7 @@ final class PanelTest extends TestCase
     {
         $this->useLocalEnvironment();
         Http::fake([
-            '*/api/v1/external/call-queue' => Http::response($this->callQueueItem(), 201),
+            '*/api/external/v1/call-queue' => Http::response($this->callQueueItem(), 201),
         ]);
 
         $this->withSession(['_token' => 'panel-test-token'])->post('/simply-connect/call-queue', [
@@ -132,13 +132,13 @@ final class PanelTest extends TestCase
     private function fakeDashboardApi(): void
     {
         Http::fake([
-            '*/api/v1/external/endpoints' => Http::response([[
+            '*/api/external/v1/endpoints' => Http::response([[
                 'id' => '01994f44-755a-7d10-bb59-597ac6123d50',
                 'name' => 'Support SIM',
                 'phoneNumber' => '+48511929271',
                 'enabled' => true,
             ]]),
-            '*/api/v1/external/messages*' => Http::response([
+            '*/api/external/v1/messages*' => Http::response([
                 'items' => [[
                     'id' => 'message-id',
                     'conversationId' => 'conversation-id',
@@ -160,7 +160,7 @@ final class PanelTest extends TestCase
                 'totalElements' => 1,
                 'totalPages' => 1,
             ]),
-            '*/api/v1/external/call-queue/endpoints' => Http::response([[
+            '*/api/external/v1/call-queue/endpoints' => Http::response([[
                 'id' => '01994f44-755a-7d10-bb59-597ac6123d70',
                 'name' => 'Sales line',
                 'phoneNumber' => '+48511929272',
@@ -168,14 +168,14 @@ final class PanelTest extends TestCase
                 'gatewayName' => 'Voice gateway',
                 'gatewayStatus' => 'ONLINE',
             ]]),
-            '*/api/v1/external/call-queue/flows' => Http::response([[
+            '*/api/external/v1/call-queue/flows' => Http::response([[
                 'id' => 'flow-id',
                 'name' => 'Order confirmation',
                 'description' => 'Ask the customer to confirm.',
                 'publishedVersionId' => '01994f44-755a-7d10-bb59-597ac6123d71',
                 'updatedAt' => '2026-09-27T09:00:00Z',
             ]]),
-            '*/api/v1/external/call-queue*' => Http::response([
+            '*/api/external/v1/call-queue*' => Http::response([
                 'items' => [$this->callQueueItem()],
                 'page' => 0,
                 'totalElements' => 1,

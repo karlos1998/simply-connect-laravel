@@ -4,6 +4,7 @@ namespace SimplyConnect\Laravel\Tests;
 
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use SimplyConnect\Laravel\Data\OutgoingCall;
 use SimplyConnect\Laravel\Enums\MessageStatus;
 use SimplyConnect\Laravel\Exceptions\IdempotencyConflictException;
@@ -11,10 +12,28 @@ use SimplyConnect\Laravel\Exceptions\RateLimitException;
 
 final class ConnectionTest extends TestCase
 {
+    public function test_it_warns_once_about_an_api_version_scheduled_for_retirement(): void
+    {
+        Http::fake([
+            'api.simply-connect.test/api/external/v1/endpoints' => Http::response([], 200, [
+                'Deprecation' => '@1796256000',
+                'Sunset' => 'Mon, 01 Mar 2027 00:00:00 GMT',
+            ]),
+        ]);
+        Log::shouldReceive('warning')->once()->with(
+            'Simply Connect External API v1 is deprecated. Update the simply-connect/laravel package before the API is retired.',
+            ['sunset_at' => '2027-03-01T00:00:00+00:00'],
+        );
+
+        $client = $this->simplyConnect();
+        self::assertSame([], $client->endpoints());
+        $client->endpoints();
+    }
+
     public function test_it_sends_an_idempotent_sms_through_the_default_endpoint(): void
     {
         Http::fake([
-            'api.simply-connect.test/api/v1/external/messages' => Http::response([
+            'api.simply-connect.test/api/external/v1/messages' => Http::response([
                 'messageId' => '01994f44-755a-7d10-bb59-597ac6123d5f',
                 'dispatchId' => '01994f44-755a-7d10-bb59-597ac6123d60',
                 'commandId' => '01994f44-755a-7d10-bb59-597ac6123d61',
@@ -35,7 +54,7 @@ final class ConnectionTest extends TestCase
 
         Http::assertSent(function (Request $request): bool {
             return $request->method() === 'POST'
-                && $request->url() === 'https://api.simply-connect.test/api/v1/external/messages'
+                && $request->url() === 'https://api.simply-connect.test/api/external/v1/messages'
                 && $request->hasHeader('X-API-Key', 'msc_live_test_secret')
                 && $request->hasHeader('Idempotency-Key', 'order-1842-ready')
                 && $request['endpointId'] === '01994f44-755a-7d10-bb59-597ac6123d50'
@@ -121,13 +140,13 @@ final class ConnectionTest extends TestCase
     public function test_it_hydrates_endpoints_and_message_status_history(): void
     {
         Http::fake([
-            '*/api/v1/external/endpoints' => Http::response([[
+            '*/api/external/v1/endpoints' => Http::response([[
                 'id' => 'endpoint-id',
                 'name' => 'Support SIM',
                 'phoneNumber' => '+48511929271',
                 'enabled' => true,
             ]]),
-            '*/api/v1/external/messages/message-id' => Http::response([
+            '*/api/external/v1/messages/message-id' => Http::response([
                 'id' => 'message-id',
                 'conversationId' => 'conversation-id',
                 'direction' => 'OUTBOUND',
@@ -166,7 +185,7 @@ final class ConnectionTest extends TestCase
     public function test_it_maps_future_api_statuses_to_unknown(): void
     {
         Http::fake([
-            '*/api/v1/external/messages' => Http::response([
+            '*/api/external/v1/messages' => Http::response([
                 'messageId' => '01994f44-755a-7d10-bb59-597ac6123d5f',
                 'dispatchId' => '01994f44-755a-7d10-bb59-597ac6123d60',
                 'commandId' => '01994f44-755a-7d10-bb59-597ac6123d61',
@@ -185,7 +204,7 @@ final class ConnectionTest extends TestCase
     public function test_it_lists_messages_and_call_queue_resources(): void
     {
         Http::fake([
-            '*/api/v1/external/messages*' => Http::response([
+            '*/api/external/v1/messages*' => Http::response([
                 'items' => [[
                     'id' => 'message-id',
                     'conversationId' => 'conversation-id',
@@ -207,7 +226,7 @@ final class ConnectionTest extends TestCase
                 'totalElements' => 1,
                 'totalPages' => 1,
             ]),
-            '*/api/v1/external/call-queue/endpoints' => Http::response([[
+            '*/api/external/v1/call-queue/endpoints' => Http::response([[
                 'id' => 'endpoint-id',
                 'name' => 'Sales line',
                 'phoneNumber' => '+48511929272',
@@ -215,14 +234,14 @@ final class ConnectionTest extends TestCase
                 'gatewayName' => 'Voice gateway',
                 'gatewayStatus' => 'ONLINE',
             ]]),
-            '*/api/v1/external/call-queue/flows' => Http::response([[
+            '*/api/external/v1/call-queue/flows' => Http::response([[
                 'id' => 'flow-id',
                 'name' => 'Order confirmation',
                 'description' => null,
                 'publishedVersionId' => 'flow-version-id',
                 'updatedAt' => '2026-09-27T10:00:00Z',
             ]]),
-            '*/api/v1/external/call-queue*' => Http::response([
+            '*/api/external/v1/call-queue*' => Http::response([
                 'items' => [$this->callQueueItem()],
                 'page' => 0,
                 'totalElements' => 1,
@@ -241,7 +260,7 @@ final class ConnectionTest extends TestCase
     public function test_it_queues_an_outgoing_call(): void
     {
         Http::fake([
-            '*/api/v1/external/call-queue' => Http::response($this->callQueueItem(), 201),
+            '*/api/external/v1/call-queue' => Http::response($this->callQueueItem(), 201),
         ]);
 
         $created = $this->simplyConnect()->queueCall(new OutgoingCall(

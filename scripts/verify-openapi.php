@@ -18,14 +18,14 @@ if (! is_array($document)) {
 }
 
 $requirements = [
-    ['paths', '/api/v1/external/messages', 'post', 'responses', '202'],
-    ['paths', '/api/v1/external/messages', 'get', 'responses', '200'],
-    ['paths', '/api/v1/external/messages/{messageId}', 'get'],
-    ['paths', '/api/v1/external/endpoints', 'get'],
-    ['paths', '/api/v1/external/call-queue', 'get', 'responses', '200'],
-    ['paths', '/api/v1/external/call-queue', 'post', 'responses', '202'],
-    ['paths', '/api/v1/external/call-queue/endpoints', 'get'],
-    ['paths', '/api/v1/external/call-queue/flows', 'get'],
+    ['paths', '/api/external/v1/messages', 'post', 'responses', '202'],
+    ['paths', '/api/external/v1/messages', 'get', 'responses', '200'],
+    ['paths', '/api/external/v1/messages/{messageId}', 'get'],
+    ['paths', '/api/external/v1/endpoints', 'get'],
+    ['paths', '/api/external/v1/call-queue', 'get', 'responses', '200'],
+    ['paths', '/api/external/v1/call-queue', 'post', 'responses', '202'],
+    ['paths', '/api/external/v1/call-queue/endpoints', 'get'],
+    ['paths', '/api/external/v1/call-queue/flows', 'get'],
     ['components', 'schemas', 'ExternalSmsRequest'],
     ['components', 'schemas', 'SmsSendResult'],
     ['components', 'schemas', 'ExternalMessagePage'],
@@ -53,7 +53,7 @@ foreach ($requirements as $segments) {
     }
 }
 
-$parameters = $document['paths']['/api/v1/external/messages']['post']['parameters'] ?? [];
+$parameters = $document['paths']['/api/external/v1/messages']['post']['parameters'] ?? [];
 $hasIdempotencyKey = false;
 
 if (is_array($parameters)) {
@@ -69,7 +69,7 @@ if (is_array($parameters)) {
 }
 
 if (! $hasIdempotencyKey) {
-    $missing[] = 'POST /api/v1/external/messages → Idempotency-Key header';
+    $missing[] = 'POST /api/external/v1/messages → Idempotency-Key header';
 }
 
 if ($missing !== []) {
