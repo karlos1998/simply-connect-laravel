@@ -51,7 +51,7 @@ final class CallScriptTest extends TestCase
     {
         $this->app?->make('config')->set('simply-connect.connections.default.default_call_endpoint', 'voice');
         $this->app?->make('config')->set('simply-connect.connections.default.endpoints.voice', 'voice-endpoint-id');
-        Http::fake(['*/api/v1/external/call-queue' => Http::response($this->queueItem(), 202)]);
+        Http::fake(['*/api/external/v1/call-queue' => Http::response($this->queueItem(), 202)]);
 
         $created = SimplyConnect::call()
             ->to('+48500100200')
@@ -65,7 +65,7 @@ final class CallScriptTest extends TestCase
         Http::assertSent(function (Request $request): bool {
             $body = json_decode($request->body(), true);
 
-            return $request->url() === 'https://api.simply-connect.test/api/v1/external/call-queue'
+            return $request->url() === 'https://api.simply-connect.test/api/external/v1/call-queue'
                 && $body['endpointId'] === 'voice-endpoint-id'
                 && $body['destination'] === '+48500100200'
                 && $body['scheduledFor'] === '2026-10-12T10:00:00'
@@ -84,7 +84,7 @@ final class CallScriptTest extends TestCase
 
     public function test_it_reads_the_reached_steps_of_a_call(): void
     {
-        Http::fake(['*/api/v1/external/calls/call-id' => Http::response([
+        Http::fake(['*/api/external/v1/calls/call-id' => Http::response([
             'call' => [
                 'id' => 'call-id', 'state' => 'ENDED', 'callerAddress' => '+48500100200',
                 'startedAt' => '2026-10-12T08:00:00Z', 'answeredAt' => '2026-10-12T08:00:05Z',

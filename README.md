@@ -486,3 +486,10 @@ composer check
 ## License
 
 Simply Connect for Laravel is open-source software licensed under the [MIT license](LICENSE.md).
+
+### External API lifecycle
+
+Version 0.4 uses `/api/external/v1`. When the server announces deprecation, the package logs
+a warning once per connection instance. The warning includes `sunset_at` when the server
+provides a retirement date. Check for a newer package that supports the replacement API before
+that date.
